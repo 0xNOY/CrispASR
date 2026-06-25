@@ -1651,6 +1651,27 @@ catch_discover_tests(test-session-setters
     PROPERTIES LABELS "unit"
 )
 
+# ─── test-session-sleep-wakeup — Catch2 unit tests for Sleep/Wake Up
+# session and context APIs.
+#
+# Verifies the null-handle guard (return -1) for sleep and wake_up.
+# No model loaded — pure null-arg path, sub-millisecond.
+add_executable(test-session-sleep-wakeup
+    test-session-sleep-wakeup.cpp
+)
+target_include_directories(test-session-sleep-wakeup PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/ggml/include
+)
+target_link_libraries(test-session-sleep-wakeup PRIVATE
+    Catch2::Catch2WithMain
+    crispasr-lib
+)
+catch_discover_tests(test-session-sleep-wakeup
+    TEST_SPEC "[unit]"
+    PROPERTIES LABELS "unit"
+)
+
 # ─── test-session-beam — functional beam-search regression test (§90).
 #
 # [unit][beam]  — setter API (null guard, width clamping). No model.
