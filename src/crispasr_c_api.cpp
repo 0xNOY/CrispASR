@@ -6598,6 +6598,26 @@ CA_EXPORT void crispasr_session_close(crispasr_session* s) {
     delete s;
 }
 
+CA_EXPORT int crispasr_session_sleep(crispasr_session* s) {
+    if (!s) {
+        return -1;
+    }
+    if (s->whisper_ctx) {
+        return whisper_sleep(s->whisper_ctx);
+    }
+    return -2; // Not supported for this backend
+}
+
+CA_EXPORT int crispasr_session_wake_up(crispasr_session* s) {
+    if (!s) {
+        return -1;
+    }
+    if (s->whisper_ctx) {
+        return whisper_wake_up(s->whisper_ctx);
+    }
+    return -2; // Not supported for this backend
+}
+
 // =========================================================================
 // FireRedPunc — punctuation restoration post-processor
 // =========================================================================
