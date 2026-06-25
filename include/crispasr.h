@@ -610,6 +610,10 @@ CRISPASR_API int crispasr_session_set_whisper_decode_extras(struct crispasr_sess
                                                              int carry_initial_prompt);
 CRISPASR_API int crispasr_session_set_ask(struct crispasr_session* s, const char* prompt);
 
+// VRAM ⇔ システムRAM 動的モデルオフロード/オンロード機能
+CRISPASR_API int crispasr_session_offload_to_cpu(struct crispasr_session* s);
+CRISPASR_API int crispasr_session_load_to_gpu(struct crispasr_session* s);
+
 // TTS synthesis — returns malloc'd float32 PCM at 24 kHz mono.
 // Caller frees with crispasr_pcm_free(). Returns nullptr on failure.
 CRISPASR_API float* crispasr_session_synthesize(struct crispasr_session* s, const char* text, int* out_n_samples);

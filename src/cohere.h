@@ -31,6 +31,9 @@ struct cohere_context* cohere_init_from_file(const char* path_model, struct cohe
 
 void cohere_free(struct cohere_context* ctx);
 
+bool cohere_offload_to_cpu(struct cohere_context* ctx);
+bool cohere_load_to_gpu(struct cohere_context* ctx);
+
 // Transcribe raw 16 kHz mono PCM.
 // Returns a newly allocated UTF-8 string (caller must free()).
 // lang: ISO-639-1 code e.g. "en", "fr", "de" (NULL → autodetect, not implemented yet)

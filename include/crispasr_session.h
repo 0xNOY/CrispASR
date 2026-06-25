@@ -277,6 +277,8 @@ CRISPASR_SESSION_API int crispasr_session_set_punctuation(crispasr_session* s, i
 CRISPASR_SESSION_API int crispasr_session_set_punc_model(crispasr_session* s, const char* punc_model);
 CRISPASR_SESSION_API int crispasr_session_set_translate(crispasr_session* s, int enable);
 CRISPASR_SESSION_API int crispasr_session_set_ask(crispasr_session* s, const char* prompt);
+CRISPASR_SESSION_API int crispasr_session_offload_to_cpu(crispasr_session* s);
+CRISPASR_SESSION_API int crispasr_session_load_to_gpu(crispasr_session* s);
 CRISPASR_SESSION_API int crispasr_session_set_temperature(crispasr_session* s, float temperature, uint64_t seed);
 CRISPASR_SESSION_API int crispasr_session_set_tts_seed(crispasr_session* s, uint64_t seed);
 CRISPASR_SESSION_API int crispasr_session_set_tts_steps(crispasr_session* s, int steps);

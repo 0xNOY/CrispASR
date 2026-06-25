@@ -7750,3 +7750,29 @@ CA_EXPORT int32_t crispasr_pyannote_cache_apply_abi(const void* cache, int64_t s
         segs[i].speaker = lib_segs[i].speaker;
     return 0;
 }
+
+CA_EXPORT int crispasr_session_offload_to_cpu(struct crispasr_session* s) {
+    if (!s) return -1;
+    int touched = 0;
+#ifdef CA_HAVE_COHERE
+    if (s->cohere_ctx) {
+        if (cohere_offload_to_cpu(s->cohere_ctx)) {
+            touched++;
+        }
+    }
+#endif
+    return touched > 0 ? 1 : 0;
+}
+
+CA_EXPORT int crispasr_session_load_to_gpu(struct crispasr_session* s) {
+    if (!s) return -1;
+    int touched = 0;
+#ifdef CA_HAVE_COHERE
+    if (s->cohere_ctx) {
+        if (cohere_load_to_gpu(s->cohere_ctx)) {
+            touched++;
+        }
+    }
+#endif
+    return touched > 0 ? 1 : 0;
+}

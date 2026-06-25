@@ -3293,3 +3293,91 @@ int cohere_run_encoder_staged(struct cohere_context* ctx, const float* mel, int 
 
     return 0;
 }
+
+bool cohere_offload_to_cpu(struct cohere_context* ctx) {
+    if (!ctx || !ctx->model.buf) return true;
+    if (ggml_backend_is_cpu(ctx->ggml_backend)) return true;
+
+    // If it's already on CPU, do nothing
+    if (ggml_backend_buffer_get_type(ctx->model.buf) == ggml_backend_cpu_buffer_type()) {
+        return true;
+    }
+
+    ggml_backend_buffer_t gpu_buf = ctx->model.buf;
+    size_t buf_size = ggml_backend_buffer_get_size(gpu_buf);
+
+    ggml_backend_buffer_t cpu_buf = ggml_backend_buft_alloc_buffer(ggml_backend_cpu_buffer_type(), buf_size);
+    if (!cpu_buf) {
+        fprintf(stderr, "cohere: failed to allocate CPU buffer for offloading\n");
+        return false;
+    }
+
+    char* gpu_base = (char*)ggml_backend_buffer_get_base(gpu_buf);
+    char* cpu_base = (char*)ggml_backend_buffer_get_base(cpu_buf);
+
+    // 1. Copy tensor data from GPU to CPU
+    for (auto& pair : ctx->model.tensors) {
+        ggml_tensor* t = pair.second;
+        if (!t || t->buffer != gpu_buf) continue;
+
+        size_t offset = (char*)t->data - gpu_base;
+        size_t nbytes = ggml_nbytes(t);
+        ggml_backend_tensor_get(t, cpu_base + offset, 0, nbytes);
+    }
+
+    // 2. Free GPU buffer
+    ggml_backend_buffer_free(gpu_buf);
+    ctx->model.buf = nullptr;
+
+    // 3. Re-bind tensors to the CPU buffer
+    for (auto& pair : ctx->model.tensors) {
+        ggml_tensor* t = pair.second;
+        if (!t) continue;
+
+        size_t offset = (char*)t->data - gpu_base;
+        ggml_backend_tensor_alloc(cpu_buf, t, cpu_base + offset);
+    }
+
+    ctx->model.buf = cpu_buf;
+    return true;
+}
+
+bool cohere_load_to_gpu(struct cohere_context* ctx) {
+    if (!ctx || !ctx->model.buf) return false;
+    if (ggml_backend_is_cpu(ctx->ggml_backend)) return true;
+
+    // If it's already on GPU (not CPU buffer), do nothing
+    if (ggml_backend_buffer_get_type(ctx->model.buf) != ggml_backend_cpu_buffer_type()) {
+        return true;
+    }
+
+    ggml_backend_buffer_t cpu_buf = ctx->model.buf;
+    size_t buf_size = ggml_backend_buffer_get_size(cpu_buf);
+
+    ggml_backend_buffer_t gpu_buf = ggml_backend_alloc_buffer(ctx->ggml_backend, buf_size);
+    if (!gpu_buf) {
+        fprintf(stderr, "cohere: failed to allocate GPU buffer for loading\n");
+        return false;
+    }
+
+    char* cpu_base = (char*)ggml_backend_buffer_get_base(cpu_buf);
+    char* gpu_base = (char*)ggml_backend_buffer_get_base(gpu_buf);
+
+    // 1. Re-bind tensors to GPU buffer and copy from CPU to GPU
+    for (auto& pair : ctx->model.tensors) {
+        ggml_tensor* t = pair.second;
+        if (!t || t->buffer != cpu_buf) continue;
+
+        size_t offset = (char*)t->data - cpu_base;
+        size_t nbytes = ggml_nbytes(t);
+
+        ggml_backend_tensor_alloc(gpu_buf, t, gpu_base + offset);
+        ggml_backend_tensor_set(t, cpu_base + offset, 0, nbytes);
+    }
+
+    // 2. Free CPU buffer
+    ggml_backend_buffer_free(cpu_buf);
+
+    ctx->model.buf = gpu_buf;
+    return true;
+}

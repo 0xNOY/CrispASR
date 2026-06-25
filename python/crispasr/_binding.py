@@ -1195,6 +1195,14 @@ class Session:
             ]
             lib.crispasr_session_open_with_params.restype = ctypes.c_void_p
 
+        # 0.9.0+: Dynamic model offload.
+        if hasattr(lib, "crispasr_session_offload_to_cpu"):
+            lib.crispasr_session_offload_to_cpu.argtypes = [ctypes.c_void_p]
+            lib.crispasr_session_offload_to_cpu.restype = ctypes.c_int
+        if hasattr(lib, "crispasr_session_load_to_gpu"):
+            lib.crispasr_session_load_to_gpu.argtypes = [ctypes.c_void_p]
+            lib.crispasr_session_load_to_gpu.restype = ctypes.c_int
+
     @staticmethod
     def available_backends(lib_path: Optional[str] = None) -> List[str]:
         """List the backend names the loaded CrispASR library was built with."""
@@ -2162,6 +2170,22 @@ class Session:
             self._lib.crispasr_session_translate_text_free.restype = None
             self._lib.crispasr_session_translate_text_free(text_out)
         return arr, transcript
+
+    def offload_to_cpu(self) -> None:
+        """Offload the model's active weights from VRAM to Host System RAM."""
+        if not hasattr(self._lib, "crispasr_session_offload_to_cpu"):
+            raise RuntimeError("offload_to_cpu API not present in this libcrispasr build")
+        rc = self._lib.crispasr_session_offload_to_cpu(self._handle)
+        if rc < 0:
+            raise RuntimeError(f"offload_to_cpu failed (rc={rc}) for backend {self.backend!r}")
+
+    def load_to_gpu(self) -> None:
+        """Load the model's weights from Host System RAM back to VRAM."""
+        if not hasattr(self._lib, "crispasr_session_load_to_gpu"):
+            raise RuntimeError("load_to_gpu API not present in this libcrispasr build")
+        rc = self._lib.crispasr_session_load_to_gpu(self._handle)
+        if rc < 0:
+            raise RuntimeError(f"load_to_gpu failed (rc={rc}) for backend {self.backend!r}")
 
     def close(self) -> None:
         if getattr(self, "_handle", None):
