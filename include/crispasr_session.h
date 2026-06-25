@@ -222,7 +222,15 @@ CRISPASR_SESSION_API crispasr_stream* crispasr_session_stream_open(crispasr_sess
                                                                    int length_ms, int keep_ms, const char* language,
                                                                    int translate);
 CRISPASR_SESSION_API void crispasr_session_close(crispasr_session* s);
+
+/// @brief Offloads the session's active model weights to system memory and frees device memory (VRAM).
+/// @param s The session pointer.
+/// @return 0 on success, negative value on error (e.g. -1 for invalid handle, -2 for unsupported backend).
 CRISPASR_SESSION_API int crispasr_session_sleep(crispasr_session* s);
+
+/// @brief Restores the session's active model weights back to device memory (VRAM) from system memory.
+/// @param s The session pointer.
+/// @return 0 on success, negative value on error (e.g. -1 for invalid handle, -2 for unsupported backend).
 CRISPASR_SESSION_API int crispasr_session_wake_up(crispasr_session* s);
 CRISPASR_SESSION_API void* crispasr_punc_init(const char* model_path);
 CRISPASR_SESSION_API const char* crispasr_punc_process(void* ctx, const char* text);

@@ -268,9 +268,22 @@ CRISPASR_API int whisper_ctx_init_openvino_encoder(struct whisper_context* ctx, 
 
 // Frees all allocated memory
 CRISPASR_API void whisper_free(struct whisper_context* ctx);
+
+/// @brief Temporarily offloads the model weights to system memory and frees device memory (VRAM).
+/// @param ctx The whisper context.
+/// @return 0 on success, non-zero otherwise.
 CRISPASR_API int whisper_sleep(struct whisper_context* ctx);
+
+/// @brief Restores the model weights back to device memory (VRAM) from system memory.
+/// @param ctx The whisper context.
+/// @return 0 on success, non-zero otherwise.
 CRISPASR_API int whisper_wake_up(struct whisper_context* ctx);
+
+/// @brief Checks if the model weights are currently offloaded to system memory.
+/// @param ctx The whisper context.
+/// @return True if offloaded (asleep), false otherwise.
 CRISPASR_API bool whisper_is_sleeping(struct whisper_context* ctx);
+
 CRISPASR_API void whisper_free_state(struct whisper_state* state);
 CRISPASR_API void whisper_free_params(struct whisper_full_params* params);
 CRISPASR_API void whisper_free_context_params(struct whisper_context_params* params);

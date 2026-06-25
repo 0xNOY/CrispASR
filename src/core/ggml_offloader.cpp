@@ -1,14 +1,25 @@
 #include "ggml_offloader.h"
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
-// Macros for logging matching CrispASR conventions
-#ifndef CRISPASR_LOG_INFO
-#define CRISPASR_LOG_INFO(fmt, ...) fprintf(stderr, "[INFO] " fmt, ##__VA_ARGS__)
-#endif
-#ifndef CRISPASR_LOG_ERROR
-#define CRISPASR_LOG_ERROR(fmt, ...) fprintf(stderr, "[ERROR] " fmt, ##__VA_ARGS__)
-#endif
+// File-local static logging functions to avoid polluting global macro namespace
+static void offload_log_info(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    fprintf(stderr, "[INFO] ");
+    vfprintf(stderr, fmt, args);
+    va_end(args);
+}
+
+static void offload_log_error(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    fprintf(stderr, "[ERROR] ");
+    vfprintf(stderr, fmt, args);
+    va_end(args);
+}
 
 void ggml_offloader::register_tensor(const std::string& name, ggml_tensor* tensor) {
     if (tensor) {
@@ -27,7 +38,7 @@ bool ggml_offloader::sleep() {
         return true; // Already asleep
     }
 
-    CRISPASR_LOG_INFO("%s: Offloading weights to system RAM...\n", __func__);
+    offload_log_info("%s: Offloading weights to system RAM...\n", __func__);
     size_t total_bytes = 0;
 
     // 1. Copy device tensor data to host (system RAM)
@@ -67,8 +78,8 @@ bool ggml_offloader::sleep() {
     }
 
     is_sleeping = true;
-    CRISPASR_LOG_INFO("%s: Sleep complete. Offloaded %.2f MB across %zu tensors. Freed %zu VRAM buffers.\n", __func__,
-                      total_bytes / (1024.0 * 1024.0), offloaded_weights.size(), freed_buffers);
+    offload_log_info("%s: Sleep complete. Offloaded %.2f MB across %zu tensors. Freed %zu VRAM buffers.\n", __func__,
+                     total_bytes / (1024.0 * 1024.0), offloaded_weights.size(), freed_buffers);
 
     return true;
 }
@@ -78,18 +89,29 @@ bool ggml_offloader::wake_up() {
         return true; // Already awake
     }
 
-    CRISPASR_LOG_INFO("%s: Restoring weights from system RAM to VRAM...\n", __func__);
+    offload_log_info("%s: Restoring weights from system RAM to VRAM...\n", __func__);
 
     // 1. Reallocate backend buffers
     size_t reallocated_buffers = 0;
-    for (auto& info : buffer_infos) {
+    std::vector<size_t> reallocated_indices;
+    for (size_t i = 0; i < buffer_infos.size(); ++i) {
+        auto& info = buffer_infos[i];
         if (info.p_buf && *info.p_buf == nullptr) {
             ggml_backend_buffer_t new_buf = ggml_backend_alloc_ctx_tensors_from_buft(info.ctx, info.buft);
             if (!new_buf) {
-                CRISPASR_LOG_ERROR("%s: Failed to reallocate backend buffer!\n", __func__);
+                offload_log_error("%s: Failed to reallocate backend buffer!\n", __func__);
+                // Rollback: free all buffers that were successfully allocated in this attempt
+                for (size_t idx : reallocated_indices) {
+                    auto& roll_info = buffer_infos[idx];
+                    if (roll_info.p_buf && *roll_info.p_buf) {
+                        ggml_backend_buffer_free(*roll_info.p_buf);
+                        *roll_info.p_buf = nullptr;
+                    }
+                }
                 return false;
             }
             *info.p_buf = new_buf;
+            reallocated_indices.push_back(i);
             reallocated_buffers++;
         }
     }
@@ -110,7 +132,7 @@ bool ggml_offloader::wake_up() {
             size_t nbytes = ggml_nbytes(tensor);
 
             if (weight_data.size() != nbytes) {
-                CRISPASR_LOG_ERROR("%s: Size mismatch for tensor %s during wake up!\n", __func__, name.c_str());
+                offload_log_error("%s: Size mismatch for tensor %s during wake up!\n", __func__, name.c_str());
                 return false;
             }
 
@@ -124,8 +146,8 @@ bool ggml_offloader::wake_up() {
     offloaded_weights.clear();
     is_sleeping = false;
 
-    CRISPASR_LOG_INFO("%s: Wake up complete. Restored %.2f MB. Reallocated %zu buffers.\n", __func__,
-                      restored_bytes / (1024.0 * 1024.0), reallocated_buffers);
+    offload_log_info("%s: Wake up complete. Restored %.2f MB. Reallocated %zu buffers.\n", __func__,
+                     restored_bytes / (1024.0 * 1024.0), reallocated_buffers);
 
     return true;
 }
