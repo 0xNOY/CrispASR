@@ -1,5 +1,6 @@
 #include "crispasr.h"
 #include "crispasr-arch.h"
+#include "core/ggml_offloader.h"
 
 #include "ggml.h"
 #include "ggml-cpp.h"
@@ -1221,6 +1222,8 @@ struct whisper_model {
     // tensors
     int n_loaded;
     std::map<std::string, struct ggml_tensor*> tensors;
+
+    ggml_offloader offloader;
 };
 
 struct whisper_partial_utf8 {
@@ -2367,6 +2370,9 @@ static bool whisper_model_load(struct whisper_model_loader* loader, whisper_cont
         if (buf) {
             model.buffers.emplace_back(buf);
 
+            // Register buffer to offloader
+            model.offloader.register_buffer(ctx, buft, &model.buffers.back());
+
             size_t size_main = ggml_backend_buffer_get_size(buf);
             CRISPASR_LOG_INFO("%s: %12s total size = %8.2f MB\n", __func__, ggml_backend_buffer_name(buf),
                               size_main / 1e6);
@@ -2476,6 +2482,11 @@ static bool whisper_model_load(struct whisper_model_loader* loader, whisper_cont
 
     for (auto& buf : model.buffers) {
         ggml_backend_buffer_set_usage(buf, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
+    }
+
+    // Register all tensors to offloader
+    for (auto& pair : model.tensors) {
+        model.offloader.register_tensor(pair.first, pair.second);
     }
 
     wctx.t_load_us = ggml_time_us() - t_start_us;
@@ -4250,6 +4261,27 @@ void whisper_free(struct whisper_context* ctx) {
 
         delete ctx;
     }
+}
+
+int whisper_sleep(struct whisper_context* ctx) {
+    if (ctx) {
+        return ctx->model.offloader.sleep() ? 0 : -1;
+    }
+    return -1;
+}
+
+int whisper_wake_up(struct whisper_context* ctx) {
+    if (ctx) {
+        return ctx->model.offloader.wake_up() ? 0 : -1;
+    }
+    return -1;
+}
+
+bool whisper_is_sleeping(struct whisper_context* ctx) {
+    if (ctx) {
+        return ctx->model.offloader.is_asleep();
+    }
+    return false;
 }
 
 void whisper_free_context_params(struct whisper_context_params* params) {
@@ -7216,6 +7248,14 @@ static bool whisper_vad(struct whisper_context* ctx, struct whisper_state* state
 
 int whisper_full_with_state(struct whisper_context* ctx, struct whisper_state* state, struct whisper_full_params params,
                             const float* samples, int n_samples) {
+    // Auto wake-up if the model is currently asleep
+    if (whisper_is_sleeping(ctx)) {
+        if (whisper_wake_up(ctx) != 0) {
+            CRISPASR_LOG_ERROR("%s: Failed to auto-wake up model!\n", __func__);
+            return -1;
+        }
+    }
+
     // Reset all schedulers so a second whisper_full() call on the same
     // context doesn't hit GGML_ASSERT(!sched->is_alloc) if a previous
     // call left a scheduler in the allocated state (e.g. early return,
