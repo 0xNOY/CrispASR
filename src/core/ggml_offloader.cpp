@@ -70,6 +70,14 @@ bool ggml_offloader::sleep() {
         if (info.p_buf && *info.p_buf) {
             // Free only if it is a device buffer
             if (!ggml_backend_buffer_is_host(*info.p_buf)) {
+                // Reset tensor data pointers associated with this buffer so they can be re-allocated during wake_up
+                for (auto& pair : tensors) {
+                    ggml_tensor* tensor = pair.second;
+                    if (tensor && tensor->buffer == *info.p_buf) {
+                        tensor->data = nullptr;
+                        tensor->buffer = nullptr;
+                    }
+                }
                 ggml_backend_buffer_free(*info.p_buf);
                 *info.p_buf = nullptr; // Update the parent pointer to prevent double-free
                 freed_buffers++;
