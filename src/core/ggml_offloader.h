@@ -54,3 +54,6 @@ private:
     std::unordered_map<std::string, ggml_tensor*> tensors;
     bool is_sleeping = false;
 };
+
+/// @brief Registers all tensors within a ggml_context to the offloader.
+void ggml_offloader_register_all_tensors(ggml_offloader& offloader, ggml_context* ctx);

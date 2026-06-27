@@ -167,3 +167,14 @@ size_t ggml_offloader::get_offloaded_size() const {
     }
     return total;
 }
+
+void ggml_offloader_register_all_tensors(ggml_offloader& offloader, ggml_context* ctx) {
+    if (!ctx) {
+        return;
+    }
+    for (struct ggml_tensor* t = ggml_get_first_tensor(ctx); t != nullptr; t = ggml_get_next_tensor(ctx, t)) {
+        if (t->name[0] != '\0') {
+            offloader.register_tensor(t->name, t);
+        }
+    }
+}

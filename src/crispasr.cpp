@@ -7260,12 +7260,8 @@ static bool whisper_vad(struct whisper_context* ctx, struct whisper_state* state
 
 int whisper_full_with_state(struct whisper_context* ctx, struct whisper_state* state, struct whisper_full_params params,
                             const float* samples, int n_samples) {
-    // Auto wake-up if the model is currently asleep
-    if (whisper_is_sleeping(ctx)) {
-        if (whisper_wake_up(ctx) != 0) {
-            CRISPASR_LOG_ERROR("%s: Failed to auto-wake up model!\n", __func__);
-            return -1;
-        }
+    if (ctx && ctx->model.offloader.is_asleep()) {
+        ctx->model.offloader.wake_up();
     }
 
     // Reset all schedulers so a second whisper_full() call on the same

@@ -3260,6 +3260,10 @@ CA_EXPORT crispasr_session_result* crispasr_session_transcribe_lang(crispasr_ses
     if (!s || !pcm || n_samples <= 0)
         return nullptr;
 
+    if (s->offload_iface.wake_up) {
+        s->offload_iface.wake_up(s->offload_iface.context);
+    }
+
     // Best-of-N: run N independent transcriptions and keep the one with the
     // highest average per-token confidence. Whisper handles best_of internally
     // via greedy.best_of, so we only loop externally for non-whisper backends.

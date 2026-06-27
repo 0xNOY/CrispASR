@@ -2164,14 +2164,9 @@ static void cohere_fold_batchnorm(cohere_model& model, int verbosity) {
 
 struct cohere_result* cohere_transcribe_ex(struct cohere_context* ctx, const float* samples, int n_samples,
                                            const char* lang, int64_t t_offset_cs) {
-    // Auto wake-up if the model is currently asleep
-    if (cohere_is_sleeping(ctx)) {
-        if (cohere_wake_up(ctx) != 0) {
-            fprintf(stderr, "%s: Failed to auto-wake up model!\n", __func__);
-            return nullptr;
-        }
+    if (ctx && ctx->model.offloader.is_asleep()) {
+        ctx->model.offloader.wake_up();
     }
-
     const auto& hp = ctx->model.hparams;
     const auto& voc = ctx->vocab;
     const int n_heads = hp.dec_n_heads;
