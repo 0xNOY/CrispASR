@@ -6605,6 +6605,11 @@ CA_EXPORT int crispasr_session_sleep(crispasr_session* s) {
     if (s->whisper_ctx) {
         return whisper_sleep(s->whisper_ctx);
     }
+#ifdef CA_HAVE_COHERE
+    if (s->cohere_ctx) {
+        return cohere_sleep(s->cohere_ctx);
+    }
+#endif
     return -2; // Not supported for this backend
 }
 
@@ -6615,6 +6620,11 @@ CA_EXPORT int crispasr_session_wake_up(crispasr_session* s) {
     if (s->whisper_ctx) {
         return whisper_wake_up(s->whisper_ctx);
     }
+#ifdef CA_HAVE_COHERE
+    if (s->cohere_ctx) {
+        return cohere_wake_up(s->cohere_ctx);
+    }
+#endif
     return -2; // Not supported for this backend
 }
 

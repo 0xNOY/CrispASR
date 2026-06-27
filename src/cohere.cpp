@@ -8,6 +8,7 @@
 // Tensor naming follows export_gguf.py / cohere-arch.h.
 
 #include "cohere.h"
+#include "core/ggml_offloader.h"
 #include "cohere-arch.h"
 #include "ggml.h"
 #include "ggml-cpu.h"
@@ -473,6 +474,7 @@ struct cohere_model {
     ggml_context* ctx = nullptr;
     ggml_backend_buffer_t buf = nullptr;
     std::map<std::string, ggml_tensor*> tensors;
+    ggml_offloader offloader;
 };
 
 // ---------------------------------------------------------------------------
@@ -1264,6 +1266,13 @@ static bool cohere_load_model(cohere_model& model, cohere_vocab& vocab, const ch
     m.dec_head_w = T(CT_DEC_HEAD_W);
     m.dec_head_b = T(CT_DEC_HEAD_B);
 
+    if (m.buf) {
+        m.offloader.register_buffer(m.ctx, ggml_backend_buffer_get_type(m.buf), &m.buf);
+    }
+    for (auto& pair : m.tensors) {
+        m.offloader.register_tensor(pair.first, pair.second);
+    }
+
     return true;
 }
 
@@ -2019,6 +2028,27 @@ void cohere_free(struct cohere_context* ctx) {
     delete ctx;
 }
 
+int cohere_sleep(struct cohere_context* ctx) {
+    if (ctx) {
+        return ctx->model.offloader.sleep() ? 0 : -1;
+    }
+    return -1;
+}
+
+int cohere_wake_up(struct cohere_context* ctx) {
+    if (ctx) {
+        return ctx->model.offloader.wake_up() ? 0 : -1;
+    }
+    return -1;
+}
+
+bool cohere_is_sleeping(struct cohere_context* ctx) {
+    if (ctx) {
+        return ctx->model.offloader.is_asleep();
+    }
+    return false;
+}
+
 int cohere_n_vocab(struct cohere_context* ctx) {
     return ctx->vocab.n_vocab();
 }
@@ -2121,6 +2151,14 @@ static void cohere_fold_batchnorm(cohere_model& model, int verbosity) {
 
 struct cohere_result* cohere_transcribe_ex(struct cohere_context* ctx, const float* samples, int n_samples,
                                            const char* lang, int64_t t_offset_cs) {
+    // Auto wake-up if the model is currently asleep
+    if (cohere_is_sleeping(ctx)) {
+        if (cohere_wake_up(ctx) != 0) {
+            fprintf(stderr, "%s: Failed to auto-wake up model!\n", __func__);
+            return nullptr;
+        }
+    }
+
     const auto& hp = ctx->model.hparams;
     const auto& voc = ctx->vocab;
     const int n_heads = hp.dec_n_heads;
