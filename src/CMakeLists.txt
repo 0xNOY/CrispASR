@@ -679,7 +679,7 @@ add_library(crispasr-core STATIC
             core/kaldi_fbank.cpp
             core/audio_resample.h
             core/audio_resample.cpp
-            core/backend_context_base.h
+            core/offload_interface.h
             core/ggml_offloader.h
             core/ggml_offloader.cpp
             )

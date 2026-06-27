@@ -36,6 +36,9 @@ int cohere_sleep(struct cohere_context* ctx);
 int cohere_wake_up(struct cohere_context* ctx);
 bool cohere_is_sleeping(struct cohere_context* ctx);
 
+struct ca_offload_interface;
+struct ca_offload_interface cohere_get_offload_interface(struct cohere_context* ctx);
+
 // Transcribe raw 16 kHz mono PCM.
 // Returns a newly allocated UTF-8 string (caller must free()).
 // lang: ISO-639-1 code e.g. "en", "fr", "de" (NULL → autodetect, not implemented yet)

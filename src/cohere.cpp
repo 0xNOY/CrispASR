@@ -8,7 +8,8 @@
 // Tensor naming follows export_gguf.py / cohere-arch.h.
 
 #include "cohere.h"
-#include "core/backend_context_base.h"
+#include "core/ggml_offloader.h"
+#include "core/offload_interface.h"
 #include "cohere-arch.h"
 #include "ggml.h"
 #include "ggml-cpu.h"
@@ -474,6 +475,7 @@ struct cohere_model {
     ggml_context* ctx = nullptr;
     ggml_backend_buffer_t buf = nullptr;
     std::map<std::string, ggml_tensor*> tensors;
+    ggml_offloader offloader;
 };
 
 // ---------------------------------------------------------------------------
@@ -497,8 +499,6 @@ struct cohere_vocab {
 // ---------------------------------------------------------------------------
 
 struct cohere_context {
-    ca_backend_context_base base;
-
     cohere_model model;
     cohere_vocab vocab;
     cohere_context_params params;
@@ -1932,11 +1932,11 @@ struct cohere_context* cohere_init_from_file(const char* path_model, struct cohe
     }
 
     if (ctx->model.buf) {
-        ctx->base.offloader.register_buffer(ctx->model.ctx, ggml_backend_buffer_get_type(ctx->model.buf),
-                                            &ctx->model.buf);
+        ctx->model.offloader.register_buffer(ctx->model.ctx, ggml_backend_buffer_get_type(ctx->model.buf),
+                                             &ctx->model.buf);
     }
     for (auto& pair : ctx->model.tensors) {
-        ctx->base.offloader.register_tensor(pair.first, pair.second);
+        ctx->model.offloader.register_tensor(pair.first, pair.second);
     }
 
     // Fold inference BN into depthwise conv weights — removes 6 graph nodes × 48 layers
@@ -2032,23 +2032,34 @@ void cohere_free(struct cohere_context* ctx) {
 
 int cohere_sleep(struct cohere_context* ctx) {
     if (ctx) {
-        return ctx->base.offloader.sleep() ? 0 : -1;
+        return ctx->model.offloader.sleep() ? 0 : -1;
     }
     return -1;
 }
 
 int cohere_wake_up(struct cohere_context* ctx) {
     if (ctx) {
-        return ctx->base.offloader.wake_up() ? 0 : -1;
+        return ctx->model.offloader.wake_up() ? 0 : -1;
     }
     return -1;
 }
 
 bool cohere_is_sleeping(struct cohere_context* ctx) {
     if (ctx) {
-        return ctx->base.offloader.is_asleep();
+        return ctx->model.offloader.is_asleep();
     }
     return false;
+}
+
+struct ca_offload_interface cohere_get_offload_interface(struct cohere_context* ctx) {
+    struct ca_offload_interface iface;
+    if (ctx) {
+        iface.context = ctx;
+        iface.sleep = [](void* c) { return cohere_sleep((cohere_context*)c) == 0; };
+        iface.wake_up = [](void* c) { return cohere_wake_up((cohere_context*)c) == 0; };
+        iface.is_sleeping = [](void* c) { return cohere_is_sleeping((cohere_context*)c); };
+    }
+    return iface;
 }
 
 int cohere_n_vocab(struct cohere_context* ctx) {

@@ -284,6 +284,9 @@ CRISPASR_API int whisper_wake_up(struct whisper_context* ctx);
 /// @return True if offloaded (asleep), false otherwise.
 CRISPASR_API bool whisper_is_sleeping(struct whisper_context* ctx);
 
+struct ca_offload_interface;
+CRISPASR_API struct ca_offload_interface whisper_get_offload_interface(struct whisper_context* ctx);
+
 CRISPASR_API void whisper_free_state(struct whisper_state* state);
 CRISPASR_API void whisper_free_params(struct whisper_full_params* params);
 CRISPASR_API void whisper_free_context_params(struct whisper_context_params* params);

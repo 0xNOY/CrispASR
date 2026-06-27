@@ -13,7 +13,7 @@
 // across all four consumers above.
 
 #include "crispasr_session.h"
-#include "core/backend_context_base.h"
+#include "core/offload_interface.h"
 #include "core/bpe.h"
 
 #include <atomic>
@@ -1618,12 +1618,13 @@ struct crispasr_session {
 #ifdef CA_HAVE_T5_TRANSLATE
     t5_translate_context* t5_translate_ctx = nullptr;
 #endif
-#ifdef CA_HAVE_MIMO_ASR
-    mimo_asr_context* mimo_asr_ctx = nullptr;
-#endif
 #ifdef CA_HAVE_MOSS_AUDIO
     moss_audio_context* moss_audio_ctx = nullptr;
 #endif
+#ifdef CA_HAVE_MIMO_ASR
+    mimo_asr_context* mimo_asr_ctx = nullptr;
+#endif
+    ca_offload_interface offload_iface;
 };
 
 struct crispasr_session_seg {
@@ -1769,6 +1770,7 @@ CA_EXPORT crispasr_session* crispasr_session_open_explicit(const char* model_pat
             delete s;
             return nullptr;
         }
+        s->offload_iface = whisper_get_offload_interface(s->whisper_ctx);
         return s;
     }
 #ifdef CA_HAVE_PARAKEET
@@ -1880,6 +1882,7 @@ CA_EXPORT crispasr_session* crispasr_session_open_explicit(const char* model_pat
             delete s;
             return nullptr;
         }
+        s->offload_iface = cohere_get_offload_interface(s->cohere_ctx);
         return s;
     }
 #endif
@@ -6599,28 +6602,12 @@ CA_EXPORT void crispasr_session_close(crispasr_session* s) {
     delete s;
 }
 
-static ca_backend_context_base* crispasr_session_get_backend_base(crispasr_session* s) {
-    if (!s) {
-        return nullptr;
-    }
-    if (s->whisper_ctx) {
-        return reinterpret_cast<ca_backend_context_base*>(s->whisper_ctx);
-    }
-#ifdef CA_HAVE_COHERE
-    if (s->cohere_ctx) {
-        return reinterpret_cast<ca_backend_context_base*>(s->cohere_ctx);
-    }
-#endif
-    return nullptr;
-}
-
 CA_EXPORT int crispasr_session_sleep(crispasr_session* s) {
     if (!s) {
         return -1;
     }
-    auto* base = crispasr_session_get_backend_base(s);
-    if (base) {
-        return base->offloader.sleep() ? 0 : -1;
+    if (s->offload_iface.sleep) {
+        return s->offload_iface.sleep(s->offload_iface.context) ? 0 : -1;
     }
     return -2; // Not supported for this backend
 }
@@ -6629,9 +6616,8 @@ CA_EXPORT int crispasr_session_wake_up(crispasr_session* s) {
     if (!s) {
         return -1;
     }
-    auto* base = crispasr_session_get_backend_base(s);
-    if (base) {
-        return base->offloader.wake_up() ? 0 : -1;
+    if (s->offload_iface.wake_up) {
+        return s->offload_iface.wake_up(s->offload_iface.context) ? 0 : -1;
     }
     return -2; // Not supported for this backend
 }

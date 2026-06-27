@@ -1,6 +1,7 @@
 #include "crispasr.h"
 #include "crispasr-arch.h"
-#include "core/backend_context_base.h"
+#include "core/ggml_offloader.h"
+#include "core/offload_interface.h"
 
 #include "ggml.h"
 #include "ggml-cpp.h"
@@ -1222,6 +1223,8 @@ struct whisper_model {
     // tensors
     int n_loaded;
     std::map<std::string, struct ggml_tensor*> tensors;
+
+    ggml_offloader offloader;
 };
 
 struct whisper_partial_utf8 {
@@ -1402,8 +1405,6 @@ struct whisper_state {
 };
 
 struct whisper_context {
-    ca_backend_context_base base;
-
     int64_t t_load_us = 0;
     int64_t t_start_us = 0;
 
@@ -2371,7 +2372,7 @@ static bool whisper_model_load(struct whisper_model_loader* loader, whisper_cont
             model.buffers.emplace_back(buf);
 
             // Register buffer to offloader
-            wctx.base.offloader.register_buffer(ctx, buft, &wctx.model.buffers.back());
+            model.offloader.register_buffer(ctx, buft, &model.buffers.back());
 
             size_t size_main = ggml_backend_buffer_get_size(buf);
             CRISPASR_LOG_INFO("%s: %12s total size = %8.2f MB\n", __func__, ggml_backend_buffer_name(buf),
@@ -2485,8 +2486,8 @@ static bool whisper_model_load(struct whisper_model_loader* loader, whisper_cont
     }
 
     // Register all tensors to offloader
-    for (auto& pair : wctx.model.tensors) {
-        wctx.base.offloader.register_tensor(pair.first, pair.second);
+    for (auto& pair : model.tensors) {
+        model.offloader.register_tensor(pair.first, pair.second);
     }
 
     wctx.t_load_us = ggml_time_us() - t_start_us;
@@ -4265,23 +4266,34 @@ void whisper_free(struct whisper_context* ctx) {
 
 int whisper_sleep(struct whisper_context* ctx) {
     if (ctx) {
-        return ctx->base.offloader.sleep() ? 0 : -1;
+        return ctx->model.offloader.sleep() ? 0 : -1;
     }
     return -1;
 }
 
 int whisper_wake_up(struct whisper_context* ctx) {
     if (ctx) {
-        return ctx->base.offloader.wake_up() ? 0 : -1;
+        return ctx->model.offloader.wake_up() ? 0 : -1;
     }
     return -1;
 }
 
 bool whisper_is_sleeping(struct whisper_context* ctx) {
     if (ctx) {
-        return ctx->base.offloader.is_asleep();
+        return ctx->model.offloader.is_asleep();
     }
     return false;
+}
+
+struct ca_offload_interface whisper_get_offload_interface(struct whisper_context* ctx) {
+    struct ca_offload_interface iface;
+    if (ctx) {
+        iface.context = ctx;
+        iface.sleep = [](void* c) { return whisper_sleep((whisper_context*)c) == 0; };
+        iface.wake_up = [](void* c) { return whisper_wake_up((whisper_context*)c) == 0; };
+        iface.is_sleeping = [](void* c) { return whisper_is_sleeping((whisper_context*)c); };
+    }
+    return iface;
 }
 
 void whisper_free_context_params(struct whisper_context_params* params) {
