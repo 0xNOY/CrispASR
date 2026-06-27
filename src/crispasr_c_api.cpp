@@ -13,6 +13,7 @@
 // across all four consumers above.
 
 #include "crispasr_session.h"
+#include "core/backend_context_base.h"
 #include "core/bpe.h"
 
 #include <atomic>
@@ -6598,18 +6599,29 @@ CA_EXPORT void crispasr_session_close(crispasr_session* s) {
     delete s;
 }
 
+static ca_backend_context_base* crispasr_session_get_backend_base(crispasr_session* s) {
+    if (!s) {
+        return nullptr;
+    }
+    if (s->whisper_ctx) {
+        return reinterpret_cast<ca_backend_context_base*>(s->whisper_ctx);
+    }
+#ifdef CA_HAVE_COHERE
+    if (s->cohere_ctx) {
+        return reinterpret_cast<ca_backend_context_base*>(s->cohere_ctx);
+    }
+#endif
+    return nullptr;
+}
+
 CA_EXPORT int crispasr_session_sleep(crispasr_session* s) {
     if (!s) {
         return -1;
     }
-    if (s->whisper_ctx) {
-        return whisper_sleep(s->whisper_ctx);
+    auto* base = crispasr_session_get_backend_base(s);
+    if (base) {
+        return base->offloader.sleep() ? 0 : -1;
     }
-#ifdef CA_HAVE_COHERE
-    if (s->cohere_ctx) {
-        return cohere_sleep(s->cohere_ctx);
-    }
-#endif
     return -2; // Not supported for this backend
 }
 
@@ -6617,14 +6629,10 @@ CA_EXPORT int crispasr_session_wake_up(crispasr_session* s) {
     if (!s) {
         return -1;
     }
-    if (s->whisper_ctx) {
-        return whisper_wake_up(s->whisper_ctx);
+    auto* base = crispasr_session_get_backend_base(s);
+    if (base) {
+        return base->offloader.wake_up() ? 0 : -1;
     }
-#ifdef CA_HAVE_COHERE
-    if (s->cohere_ctx) {
-        return cohere_wake_up(s->cohere_ctx);
-    }
-#endif
     return -2; // Not supported for this backend
 }
 

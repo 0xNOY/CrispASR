@@ -8,7 +8,7 @@
 // Tensor naming follows export_gguf.py / cohere-arch.h.
 
 #include "cohere.h"
-#include "core/ggml_offloader.h"
+#include "core/backend_context_base.h"
 #include "cohere-arch.h"
 #include "ggml.h"
 #include "ggml-cpu.h"
@@ -474,7 +474,6 @@ struct cohere_model {
     ggml_context* ctx = nullptr;
     ggml_backend_buffer_t buf = nullptr;
     std::map<std::string, ggml_tensor*> tensors;
-    ggml_offloader offloader;
 };
 
 // ---------------------------------------------------------------------------
@@ -498,6 +497,8 @@ struct cohere_vocab {
 // ---------------------------------------------------------------------------
 
 struct cohere_context {
+    ca_backend_context_base base;
+
     cohere_model model;
     cohere_vocab vocab;
     cohere_context_params params;
@@ -1266,13 +1267,6 @@ static bool cohere_load_model(cohere_model& model, cohere_vocab& vocab, const ch
     m.dec_head_w = T(CT_DEC_HEAD_W);
     m.dec_head_b = T(CT_DEC_HEAD_B);
 
-    if (m.buf) {
-        m.offloader.register_buffer(m.ctx, ggml_backend_buffer_get_type(m.buf), &m.buf);
-    }
-    for (auto& pair : m.tensors) {
-        m.offloader.register_tensor(pair.first, pair.second);
-    }
-
     return true;
 }
 
@@ -1937,6 +1931,14 @@ struct cohere_context* cohere_init_from_file(const char* path_model, struct cohe
         return nullptr;
     }
 
+    if (ctx->model.buf) {
+        ctx->base.offloader.register_buffer(ctx->model.ctx, ggml_backend_buffer_get_type(ctx->model.buf),
+                                            &ctx->model.buf);
+    }
+    for (auto& pair : ctx->model.tensors) {
+        ctx->base.offloader.register_tensor(pair.first, pair.second);
+    }
+
     // Fold inference BN into depthwise conv weights — removes 6 graph nodes × 48 layers
     cohere_fold_batchnorm(ctx->model, params.verbosity);
 
@@ -2030,21 +2032,21 @@ void cohere_free(struct cohere_context* ctx) {
 
 int cohere_sleep(struct cohere_context* ctx) {
     if (ctx) {
-        return ctx->model.offloader.sleep() ? 0 : -1;
+        return ctx->base.offloader.sleep() ? 0 : -1;
     }
     return -1;
 }
 
 int cohere_wake_up(struct cohere_context* ctx) {
     if (ctx) {
-        return ctx->model.offloader.wake_up() ? 0 : -1;
+        return ctx->base.offloader.wake_up() ? 0 : -1;
     }
     return -1;
 }
 
 bool cohere_is_sleeping(struct cohere_context* ctx) {
     if (ctx) {
-        return ctx->model.offloader.is_asleep();
+        return ctx->base.offloader.is_asleep();
     }
     return false;
 }
